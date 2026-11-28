@@ -1,10 +1,8 @@
-# Ignore the folder
+# Local environments and caches
 env/
-Project Text/
-output/
+.venv/
+__pycache__/
 
-# Ignore the .pdf file
+# Private task files
 Computer Vision Intern Assignment.pdf
-
-# Ignore the .zip file
-Licence Image.zip
+Project Text/
