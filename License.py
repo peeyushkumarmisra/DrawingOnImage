@@ -1,45 +1,50 @@
-import cv2
+"""Detect text in every image in InputImage/ with EasyOCR and save an annotated copy.
+
+Each detection gets a red box with the recognised text in green next to it.
+Outputs go to LicenseOutputs/<image name>_overlay.jpg.
+"""
 import glob
+import os
+
+import cv2
 import easyocr
-import numpy as np
-import matplotlib.pyplot as plt
 
-path = glob.glob("InputImage/*.jpg")
-ct = 1
-for n in path:
-	read = easyocr.Reader(['en'])
-	op = read.readtext(n)
-	img_1 = cv2.imread(n)
-	img_1 = cv2.cvtColor(img_1, cv2.COLOR_BGR2RGB)
-	plt.imshow(img_1)
+INPUT_GLOB = os.path.join("InputImage", "*")
+OUTPUT_DIR = "LicenseOutputs"
+IMAGE_EXTS = (".jpg", ".jpeg", ".png")
 
-	def overlay_ocr_text(n, save_name): #loads an image, recognizes text, and overlay the text on the image.
-		img = cv2.imread(n) # loads image
-		img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    
-		dpi = 100
-		fig_width, fig_height = int(img.shape[0]/dpi), int(img.shape[1]/dpi)
-		
-		for (block, text, prob) in op:
-			
-			print(f'Detected text: {text} (Probability: {prob:.2f})') # display for own understanding for 
 
-			# get top-left and bottom-right bbox vertices
-			(top_left, top_right, bottom_right, bottom_left) = block
-			top_left = (int(top_left[0]), int(top_left[1]))
-			bottom_right = (int(bottom_right[0]), int(bottom_right[1]))
+def annotate(img, detections):
+    """Draw a box and the recognised text for each EasyOCR detection."""
+    for box, text, prob in detections:
+        print(f"  {text!r} (confidence {prob:.2f})")
+        top_left = tuple(int(v) for v in box[0])
+        bottom_right = tuple(int(v) for v in box[2])
+        bottom_left = tuple(int(v) for v in box[3])
+        cv2.rectangle(img, top_left, bottom_right, (0, 0, 255), 2)  # red (BGR)
+        # Put the text above the box, or below it if there is no room above
+        if top_left[1] - 10 < 0:
+            org = (bottom_left[0], bottom_left[1] + 25)
+        else:
+            org = (top_left[0], top_left[1] - 10)
+        cv2.putText(img, text, org, cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)  # green
+    return img
 
-			img1 = cv2.rectangle(img=img, pt1=top_left, pt2=bottom_right, color=(255, 0, 0), thickness=1)# create a rectangle for block display
 
-			if top_left[1] - 20 <0:
-				img2 = cv2.putText(img=img, text=text, org=(bottom_left[0], bottom_left[1] + 10), fontFace=cv2.FONT_HERSHEY_SIMPLEX, fontScale=1, color=(0, 255, 0), thickness=2)
-			else:
-				img2 = cv2.putText(img=img, text=text, org=(top_left[0], top_left[1] - 10), fontFace=cv2.FONT_HERSHEY_SIMPLEX, fontScale=1, color=(0, 255, 0), thickness=2)
+def main():
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    reader = easyocr.Reader(["en"])  # load the OCR model once, not per image
+    paths = sorted(p for p in glob.glob(INPUT_GLOB) if p.lower().endswith(IMAGE_EXTS))
+    for path in paths:
+        img = cv2.imread(path)
+        if img is None:
+            print(f"Skipping unreadable file: {path}")
+            continue
+        print(path)
+        detections = reader.readtext(img)
+        name = os.path.splitext(os.path.basename(path))[0]
+        cv2.imwrite(os.path.join(OUTPUT_DIR, f"{name}_overlay.jpg"), annotate(img, detections))
 
-		# show and save image
-		global ct
-		plt.figure()
-		plt.imshow(img2)
-		plt.savefig(f'./LicenseOutputs/{save_name}_overlay.jpg', bbox_inches='tight')
-		ct = ct+1
-	overlay_ocr_text(n, str(ct))	# Displaying the huge amount
+
+if __name__ == "__main__":
+    main()
